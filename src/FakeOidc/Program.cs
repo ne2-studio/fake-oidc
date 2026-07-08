@@ -1,0 +1,57 @@
+using System.Text.Json;
+using FakeOidc.Endpoints;
+using FakeOidc.Models;
+using FakeOidc.Options;
+using FakeOidc.Services;
+using Microsoft.Extensions.Options;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var oidcOptions = BuildOidcOptions(builder.Configuration);
+builder.Services.AddSingleton(Options.Create(oidcOptions));
+builder.Services.AddSingleton<SigningKeyProvider>();
+builder.Services.AddSingleton<AuthorizationCodeStore>();
+builder.Services.AddSingleton<TokenService>();
+
+var app = builder.Build();
+
+app.Logger.LogInformation(
+    "fake-oidc starting: issuer={Issuer}, clients={ClientCount}, users={UserCount}, defaultUser={DefaultUser}",
+    oidcOptions.Issuer, oidcOptions.Clients.Count, oidcOptions.Users.Count, oidcOptions.DefaultUser);
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapDiscoveryEndpoints();
+app.MapAuthorizeEndpoints();
+app.MapTokenEndpoints();
+
+app.Run();
+
+static OidcOptions BuildOidcOptions(IConfiguration configuration)
+{
+    var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+    var options = new OidcOptions
+    {
+        Issuer = configuration["OIDC_ISSUER"] ?? "http://localhost:5000",
+        PrivateKeyPem = configuration["OIDC_PRIVATE_KEY"],
+        GenerateKey = !bool.TryParse(configuration["OIDC_GENERATE_KEY"], out var generateKey) || generateKey,
+        DefaultUser = configuration["OIDC_DEFAULT_USER"],
+        TokenLifetimeSeconds = int.TryParse(configuration["OIDC_TOKEN_LIFETIME_SECONDS"], out var lifetime)
+            ? lifetime
+            : 3600
+    };
+
+    var clientsJson = configuration["OIDC_CLIENTS"];
+    if (!string.IsNullOrWhiteSpace(clientsJson))
+    {
+        options.Clients = JsonSerializer.Deserialize<List<OidcClient>>(clientsJson, jsonOptions) ?? [];
+    }
+
+    var usersJson = configuration["OIDC_USERS"];
+    if (!string.IsNullOrWhiteSpace(usersJson))
+    {
+        options.Users = JsonSerializer.Deserialize<List<OidcUser>>(usersJson, jsonOptions) ?? [];
+    }
+
+    return options;
+}

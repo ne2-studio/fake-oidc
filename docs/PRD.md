@@ -1,0 +1,399 @@
+# PRD — Fake OIDC Provider
+
+## Overview
+
+Build a lightweight OpenID Connect (OIDC) Identity Provider intended exclusively for automated testing environments.
+
+The goal is to provide a deterministic, self-contained authentication server that allows E2E tests to execute the complete OAuth2/OIDC Authorization Code Flow (with PKCE support) without depending on external providers such as Auth0, Azure AD, Cognito, Keycloak or Okta.
+
+This service is not intended for production use.
+
+---
+
+## Goals
+
+* Enable realistic E2E authentication flows.
+* Allow frontend and backend applications to validate JWTs exactly as they would in production.
+* Run as a standalone Docker container.
+* Require zero external dependencies.
+* Be fully configurable through environment variables.
+* Support multiple predefined test users.
+* Support multiple OIDC clients.
+* Expose standard OIDC discovery endpoints.
+
+---
+
+## Non-Goals
+
+The following features are explicitly out of scope:
+
+* User registration
+* User management UI
+* Login screen
+* Password authentication
+* MFA
+* Consent screens
+* Social login
+* Refresh tokens
+* Token revocation
+* Logout
+* Session management
+* Database persistence
+
+All state may remain in memory.
+
+---
+
+# Functional Requirements
+
+## OIDC Discovery
+
+Expose:
+
+```http
+GET /.well-known/openid-configuration
+```
+
+Returns standard OIDC metadata.
+
+---
+
+## JWKS Endpoint
+
+Expose:
+
+```http
+GET /.well-known/jwks.json
+```
+
+Returns the public signing key.
+
+JWTs must be signed using an asymmetric key pair.
+
+Recommended:
+
+```txt
+RS256
+```
+
+---
+
+## Authorization Endpoint
+
+Expose:
+
+```http
+GET /authorize
+```
+
+Supports:
+
+```txt
+response_type=code
+client_id
+redirect_uri
+scope
+state
+nonce
+code_challenge
+code_challenge_method
+```
+
+Behavior:
+
+* Validate client_id
+* Validate redirect_uri
+* Generate authorization code
+* Associate code with a configured user
+* Redirect back to client
+
+Example:
+
+```http
+302
+Location:
+http://localhost:3000/callback
+?code=abc123
+&state=xyz
+```
+
+---
+
+## Token Endpoint
+
+Expose:
+
+```http
+POST /token
+```
+
+Supports:
+
+```txt
+grant_type=authorization_code
+code
+client_id
+redirect_uri
+code_verifier
+```
+
+Returns:
+
+```json
+{
+  "access_token": "...",
+  "id_token": "...",
+  "token_type": "Bearer",
+  "expires_in": 3600
+}
+```
+
+---
+
+# Test User Selection
+
+The provider must support selecting the authenticated user without displaying a login screen.
+
+### Option A
+
+Use:
+
+```txt
+login_hint
+```
+
+Example:
+
+```http
+/authorize?...&login_hint=admin
+```
+
+### Option B
+
+Fallback to configured default user.
+
+---
+
+# JWT Requirements
+
+Generated tokens must contain:
+
+```json
+{
+  "sub": "user-id",
+  "email": "user@example.com",
+  "name": "Test User",
+  "roles": ["admin"],
+
+  "iss": "http://fake-oidc",
+  "aud": "my-client",
+
+  "iat": 123,
+  "exp": 456
+}
+```
+
+---
+
+# Configuration
+
+The application must be completely configurable through environment variables.
+
+No configuration files.
+
+No database.
+
+---
+
+## Issuer
+
+```env
+OIDC_ISSUER=http://localhost:5000
+```
+
+---
+
+## Signing Key
+
+Support one of:
+
+### Option A
+
+PEM private key
+
+```env
+OIDC_PRIVATE_KEY=...
+```
+
+### Option B
+
+Auto-generate on startup
+
+```env
+OIDC_GENERATE_KEY=true
+```
+
+Recommended default.
+
+---
+
+## Clients
+
+Clients are defined as JSON.
+
+Example:
+
+```env
+OIDC_CLIENTS=[
+  {
+    "clientId":"frontend",
+    "redirectUris":[
+      "http://localhost:3000/callback"
+    ]
+  }
+]
+```
+
+---
+
+## Users
+
+Users are defined as JSON.
+
+Example:
+
+```env
+OIDC_USERS=[
+  {
+    "key":"admin",
+    "sub":"admin-user",
+    "email":"admin@test.local",
+    "name":"Admin User",
+    "roles":["admin"]
+  },
+  {
+    "key":"user",
+    "sub":"normal-user",
+    "email":"user@test.local",
+    "name":"Normal User",
+    "roles":["user"]
+  }
+]
+```
+
+---
+
+## Default User
+
+```env
+OIDC_DEFAULT_USER=admin
+```
+
+---
+
+## Token Lifetime
+
+```env
+OIDC_TOKEN_LIFETIME_SECONDS=3600
+```
+
+---
+
+# In-Memory State
+
+Authorization codes may be stored in memory.
+
+Structure:
+
+```txt
+AuthorizationCode
+ ├─ code
+ ├─ clientId
+ ├─ redirectUri
+ ├─ user
+ ├─ nonce
+ ├─ codeChallenge
+ ├─ expiresAt
+```
+
+No persistence required.
+
+---
+
+# Security Requirements
+
+The objective is protocol compatibility, not production security.
+
+Must validate:
+
+* client_id
+* redirect_uri
+* authorization code expiry
+* PKCE verifier
+
+Need not implement:
+
+* client secrets
+* refresh tokens
+* token revocation
+
+---
+
+# Technology Stack
+
+* .NET 10
+* ASP.NET Core Minimal APIs
+* No database
+* No external authentication frameworks
+* Native Microsoft JWT libraries
+
+---
+
+# Docker
+
+Provide:
+
+```txt
+Dockerfile
+docker-compose.yml
+```
+
+Requirements:
+
+```bash
+docker compose up
+```
+
+must start a working provider.
+
+---
+
+# Example E2E Usage
+
+```txt
+Frontend
+    ↓
+GET /authorize?login_hint=admin
+    ↓
+302 redirect with code
+    ↓
+POST /token
+    ↓
+JWT returned
+    ↓
+Backend validates JWT through JWKS
+```
+
+---
+
+# Acceptance Criteria
+
+* Discovery endpoint works.
+* JWKS endpoint works.
+* Authorization Code Flow works.
+* PKCE validation works.
+* JWT validation works from standard ASP.NET authentication middleware.
+* Multiple users can be selected via `login_hint`.
+* Multiple clients can be configured.
+* Entire application is configured through environment variables.
+* Runs locally and in CI through Docker without additional setup.

@@ -1,0 +1,17 @@
+services:
+  fake-oidc:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      OIDC_ISSUER: "http://localhost:5000"
+      OIDC_GENERATE_KEY: "true"
+      OIDC_DEFAULT_USER: "admin"
+      OIDC_TOKEN_LIFETIME_SECONDS: "3600"
+      OIDC_CLIENTS: >-
+        [{"clientId":"frontend","redirectUris":["http://localhost:3000/callback"]}]
+      OIDC_USERS: >-
+        [{"key":"admin","sub":"admin-user","email":"admin@test.local","name":"Admin User","roles":["admin"]},
+        {"key":"user","sub":"normal-user","email":"user@test.local","name":"Normal User","roles":["user"]}]
