@@ -7,14 +7,16 @@ using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var oidcOptions = BuildOidcOptions(builder.Configuration);
-builder.Services.AddSingleton(Options.Create(oidcOptions));
+// Built lazily from IConfiguration once the host is fully assembled, so config
+// overrides applied by WebApplicationFactory in integration tests take effect.
+builder.Services.AddSingleton(sp => Options.Create(BuildOidcOptions(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddSingleton<SigningKeyProvider>();
 builder.Services.AddSingleton<AuthorizationCodeStore>();
 builder.Services.AddSingleton<TokenService>();
 
 var app = builder.Build();
 
+var oidcOptions = app.Services.GetRequiredService<IOptions<OidcOptions>>().Value;
 app.Logger.LogInformation(
     "fake-oidc starting: issuer={Issuer}, clients={ClientCount}, users={UserCount}, defaultUser={DefaultUser}",
     oidcOptions.Issuer, oidcOptions.Clients.Count, oidcOptions.Users.Count, oidcOptions.DefaultUser);
@@ -55,3 +57,6 @@ static OidcOptions BuildOidcOptions(IConfiguration configuration)
 
     return options;
 }
+
+// Exposed so WebApplicationFactory<Program> can host this app in integration tests.
+public partial class Program;

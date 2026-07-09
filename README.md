@@ -139,9 +139,17 @@ export ASPNETCORE_URLS="http://localhost:5000"
 dotnet run
 ```
 
-## Prebuilt image
+## Running the tests
 
-On every push to `main`, [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) builds and publishes the image to GHCR:
+The test suite (`tests/FakeOidc.Tests`) is a set of `WebApplicationFactory`-based integration tests that boot the app in-process and drive it purely over HTTP — the same authorize → token → JWKS flow covered in the examples above, plus PKCE variants, single-use/replay behavior, and validation error cases.
+
+```bash
+dotnet test
+```
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `dotnet test` on every push and pull request against `main`. On push to `main`, once tests pass, it builds and publishes the image to GHCR:
 
 ```bash
 docker pull ghcr.io/<owner>/<repo>:latest
