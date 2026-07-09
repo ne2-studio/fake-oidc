@@ -152,7 +152,5 @@ dotnet test
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `dotnet test` on every push and pull request against `main`. On push to `main`, once tests pass, it builds and publishes the image to GHCR:
 
 ```bash
-docker pull ghcr.io/<owner>/<repo>:latest
+docker pull ghcr.io/ne2-studio/fake-oidc:latest
 ```
-
-(replace `<owner>/<repo>` with this repository's path once pushed to GitHub).
