@@ -14,7 +14,14 @@ builder.Services.AddSingleton<SigningKeyProvider>();
 builder.Services.AddSingleton<AuthorizationCodeStore>();
 builder.Services.AddSingleton<TokenService>();
 
+// This is a local-dev fake OIDC server, not a real IdP, so browsers on any
+// origin are allowed to call it directly (discovery doc, token endpoint, etc.).
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
+
 var app = builder.Build();
+
+app.UseCors();
 
 var oidcOptions = app.Services.GetRequiredService<IOptions<OidcOptions>>().Value;
 app.Logger.LogInformation(
