@@ -71,15 +71,13 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
 
         var accessPrincipal = handler.ValidateToken(accessToken, validationParameters, out _);
         Assert.Equal(FakeOidcFactory.AdminSub, accessPrincipal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value);
-        Assert.Equal("admin@test.local", accessPrincipal.FindFirst(JwtRegisteredClaimNames.Email)?.Value);
-        Assert.Contains("admin", accessPrincipal.FindAll("roles").Select(c => c.Value));
 
         var idPrincipal = handler.ValidateToken(idToken, validationParameters, out _);
         Assert.Equal("n123", idPrincipal.FindFirst(JwtRegisteredClaimNames.Nonce)?.Value);
     }
 
     [Fact]
-    public async Task RolesClaim_IsEmittedAsJsonArray_NotAsBareString()
+    public async Task Tokens_OnlyCarrySubClaim_NoProfileInfo()
     {
         var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
@@ -99,14 +97,20 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
 
         using var body = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync());
         var accessToken = body.RootElement.GetProperty("access_token").GetString()!;
+        var idToken = body.RootElement.GetProperty("id_token").GetString()!;
 
-        var payloadSegment = accessToken.Split('.')[1];
-        var payloadJson = Base64UrlEncoder.Decode(payloadSegment);
-        using var payload = JsonDocument.Parse(payloadJson);
-        var roles = payload.RootElement.GetProperty("roles");
+        foreach (var token in new[] { accessToken, idToken })
+        {
+            var payloadSegment = token.Split('.')[1];
+            using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(payloadSegment));
 
-        Assert.Equal(JsonValueKind.Array, roles.ValueKind);
-        Assert.Equal("user", roles[0].GetString());
+            Assert.Equal(FakeOidcFactory.RegularSub, payload.RootElement.GetProperty("sub").GetString());
+            Assert.False(payload.RootElement.TryGetProperty("email", out _));
+            Assert.False(payload.RootElement.TryGetProperty("name", out _));
+            Assert.False(payload.RootElement.TryGetProperty("roles", out _));
+            Assert.False(payload.RootElement.TryGetProperty("given_name", out _));
+            Assert.False(payload.RootElement.TryGetProperty("family_name", out _));
+        }
     }
 
     [Fact]

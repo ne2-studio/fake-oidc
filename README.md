@@ -51,6 +51,7 @@ Backend validates JWT via /.well-known/jwks.json
 | `GET /authorize` | Authorization endpoint — renders the identity-selection login screen |
 | `GET /authorize/select` | Completes the flow for the chosen identity — issues an authorization code |
 | `POST /token` | Token endpoint — exchanges a code for tokens |
+| `GET /oidc/v1/userinfo` | UserInfo endpoint — returns profile claims for the access token's user |
 | `GET /health` | Liveness check |
 
 ### `GET /authorize`
@@ -80,7 +81,24 @@ Returns:
 }
 ```
 
-Both tokens are RS256-signed and carry `sub`, `email`, `name`, `roles`, `iss`, `aud`, `iat`, `exp` (the `id_token` also carries `nonce` if one was supplied).
+Both tokens are RS256-signed and carry only `sub`, `iss`, `aud`, `iat`, `exp` (the `id_token` also carries `nonce` if one was supplied) — no profile info. Fetch that from `/oidc/v1/userinfo`.
+
+### `GET /oidc/v1/userinfo`
+
+Requires `Authorization: Bearer <access_token>`. Validates the token's signature/issuer/expiry, looks up the configured user matching its `sub`, and returns:
+
+```json
+{
+  "sub": "admin-user",
+  "name": "Admin User",
+  "given_name": "Admin",
+  "family_name": "User",
+  "email": "admin@test.local",
+  "email_verified": true
+}
+```
+
+`given_name`/`family_name` are derived by splitting `name` on the first space. Returns `401` if the token is missing, invalid/expired, or its `sub` doesn't match a configured user.
 
 ## Full example with curl
 
@@ -99,12 +117,17 @@ REDIRECT=$(curl -s -o /dev/null -w '%{redirect_url}' \
 CODE=$(echo "$REDIRECT" | sed -n 's/.*code=\([^&]*\).*/\1/p')
 
 # 3. Exchange the code for tokens
-curl -s -X POST http://localhost:5000/token \
+TOKENS=$(curl -s -X POST http://localhost:5000/token \
   -d "grant_type=authorization_code" \
   -d "code=$CODE" \
   -d "client_id=frontend" \
   -d "redirect_uri=http://localhost:3000/callback" \
-  -d "code_verifier=$VERIFIER"
+  -d "code_verifier=$VERIFIER")
+echo "$TOKENS"
+
+# 4. Fetch profile claims for the access token's user
+ACCESS_TOKEN=$(echo "$TOKENS" | python3 -c "import json,sys;print(json.load(sys.stdin)['access_token'])")
+curl -s http://localhost:5000/oidc/v1/userinfo -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
 `code_challenge`/`code_verifier` are optional — omit them for clients that don't do PKCE.

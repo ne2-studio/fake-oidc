@@ -150,6 +150,37 @@ Returns:
 
 ---
 
+## UserInfo Endpoint
+
+Expose:
+
+```http
+GET /oidc/v1/userinfo
+```
+
+Requires:
+
+```txt
+Authorization: Bearer <access_token>
+```
+
+Validates the access token (signature, issuer, expiry) and returns profile claims for the matching configured user:
+
+```json
+{
+  "sub": "admin-user",
+  "name": "Admin User",
+  "given_name": "Admin",
+  "family_name": "User",
+  "email": "admin@test.local",
+  "email_verified": true
+}
+```
+
+`given_name`/`family_name` are derived by splitting `name` on the first space. Returns `401` if the token is missing, invalid, expired, or its `sub` does not match a configured user.
+
+---
+
 # Test User Selection
 
 The provider selects the authenticated user through a minimal click-through identity screen — no password, no anything.
@@ -160,14 +191,11 @@ The provider selects the authenticated user through a minimal click-through iden
 
 # JWT Requirements
 
-Generated tokens must contain:
+Generated tokens must contain only:
 
 ```json
 {
   "sub": "user-id",
-  "email": "user@example.com",
-  "name": "Test User",
-  "roles": ["admin"],
 
   "iss": "http://fake-oidc",
   "aud": "my-client",
@@ -176,6 +204,8 @@ Generated tokens must contain:
   "exp": 456
 }
 ```
+
+No profile claims (`email`, `name`, `roles`, ...) are embedded in the token. Clients that need them call `GET /oidc/v1/userinfo` with the access token.
 
 ---
 
@@ -362,6 +392,10 @@ POST /token
 JWT returned
     ↓
 Backend validates JWT through JWKS
+    ↓
+GET /oidc/v1/userinfo (Bearer access_token)
+    ↓
+Profile claims returned
 ```
 
 ---
@@ -373,6 +407,7 @@ Backend validates JWT through JWKS
 * Authorization Code Flow works.
 * PKCE validation works.
 * JWT validation works from standard ASP.NET authentication middleware.
+* UserInfo endpoint returns profile claims for a valid access token.
 * Multiple users can be selected via the identity-selection screen.
 * Multiple clients can be configured.
 * Entire application is configured through environment variables.

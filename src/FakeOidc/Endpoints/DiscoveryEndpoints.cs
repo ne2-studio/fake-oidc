@@ -18,13 +18,14 @@ public static class DiscoveryEndpoints
                 issuer,
                 authorization_endpoint = $"{issuer}/authorize",
                 token_endpoint = $"{issuer}/token",
+                userinfo_endpoint = $"{issuer}/oidc/v1/userinfo",
                 jwks_uri = $"{issuer}/.well-known/jwks.json",
                 response_types_supported = new[] { "code" },
                 subject_types_supported = new[] { "public" },
                 id_token_signing_alg_values_supported = new[] { "RS256" },
                 scopes_supported = new[] { "openid", "profile", "email" },
                 token_endpoint_auth_methods_supported = new[] { "none" },
-                claims_supported = new[] { "sub", "email", "name", "roles", "iss", "aud", "iat", "exp" },
+                claims_supported = new[] { "sub", "iss", "aud", "iat", "exp", "name", "given_name", "family_name", "email", "email_verified" },
                 code_challenge_methods_supported = new[] { "S256", "plain" },
                 grant_types_supported = new[] { "authorization_code" }
             });

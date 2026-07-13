@@ -40,11 +40,12 @@ There is one solution file, `FakeOidc.slnx`, with two projects: `src/FakeOidc` (
 1. `GET /authorize` (`AuthorizeEndpoints`) validates `client_id`/`redirect_uri` against configured clients, then renders a bare-bones HTML login screen listing every configured `OIDC_USERS` entry as a button (no password, no consent). The button submits `GET /authorize/select` with the original params plus `user=<key>`.
 2. `GET /authorize/select` (`AuthorizeEndpoints`) re-validates `client_id`/`redirect_uri`, resolves the user by the `user` key (redirecting with `error=access_denied` if unknown), mints a one-time authorization code, and stores it in `AuthorizationCodeStore` (in-memory `ConcurrentDictionary`) before redirecting with `?code=...&state=...`.
 3. `POST /token` (`TokenEndpoints`) validates the code (client/redirect match, PKCE verifier against the stored `code_challenge`), and **only after every check passes** consumes the code via `AuthorizationCodeStore.Consume` — a failed PKCE check does not burn the code, so a retry with the correct verifier still works. It then calls `TokenService.IssueTokens` to mint the access/ID token pair.
-4. `GET /.well-known/openid-configuration` and `GET /.well-known/jwks.json` (`DiscoveryEndpoints`) expose standard OIDC discovery metadata and the RSA public key as a JWK, keyed by `SigningKeyProvider.KeyId` (derived from a SHA-256 hash of the public key).
+4. `GET /oidc/v1/userinfo` (`UserInfoEndpoints`) validates the `Authorization: Bearer` access token's signature/issuer/expiry (using the same `SigningKeyProvider` key), resolves the configured user by the token's `sub`, and returns `sub`/`name`/`given_name`/`family_name`/`email`/`email_verified` (`given_name`/`family_name` are derived by splitting `name` on the first space). Returns `401` for a missing/invalid token or an unrecognized `sub`.
+5. `GET /.well-known/openid-configuration` and `GET /.well-known/jwks.json` (`DiscoveryEndpoints`) expose standard OIDC discovery metadata and the RSA public key as a JWK, keyed by `SigningKeyProvider.KeyId` (derived from a SHA-256 hash of the public key).
 
 `SigningKeyProvider` holds the RSA key pair used for signing: it imports `OIDC_PRIVATE_KEY` if given (auto-unescaping literal `\n` sequences, which env-var/CI secret pipelines often introduce), otherwise generates an ephemeral key if `OIDC_GENERATE_KEY` is true (the default), and throws on startup otherwise.
 
-Tokens are RS256-signed JWTs carrying `sub`, `email`, `name`, `roles` (as a JSON array claim), plus standard `iss`/`aud`/`iat`/`exp` (and `nonce` on the ID token, if one was supplied at `/authorize`).
+Tokens are RS256-signed JWTs carrying only `sub`, plus standard `iss`/`aud`/`iat`/`exp` (and `nonce` on the ID token, if one was supplied at `/authorize`) — profile claims live in `OIDC_USERS` and are only exposed via `/oidc/v1/userinfo`, never embedded in the JWT.
 
 ## Testing approach
 

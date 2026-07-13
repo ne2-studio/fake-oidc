@@ -32,6 +32,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapDiscoveryEndpoints();
 app.MapAuthorizeEndpoints();
 app.MapTokenEndpoints();
+app.MapUserInfoEndpoints();
 
 app.Run();
 

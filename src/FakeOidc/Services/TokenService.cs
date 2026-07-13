@@ -1,6 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text.Json;
 using FakeOidc.Models;
 using FakeOidc.Options;
 using Microsoft.Extensions.Options;
@@ -54,15 +53,8 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
         return (accessToken, idToken, _options.TokenLifetimeSeconds);
     }
 
-    private static List<Claim> BuildUserClaims(OidcUser user)
-    {
-        var rolesJson = JsonSerializer.Serialize(user.Roles);
-        return
-        [
-            new Claim(JwtRegisteredClaimNames.Sub, user.Sub),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email),
-            new Claim("name", user.Name),
-            new Claim("roles", rolesJson, JsonClaimValueTypes.JsonArray)
-        ];
-    }
+    // Tokens only carry "sub" — profile claims (name, email, ...) are looked up
+    // on demand from /oidc/v1/userinfo instead of being embedded in the JWT.
+    private static List<Claim> BuildUserClaims(OidcUser user) =>
+        [new Claim(JwtRegisteredClaimNames.Sub, user.Sub)];
 }
