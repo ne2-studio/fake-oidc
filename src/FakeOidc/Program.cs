@@ -25,8 +25,8 @@ app.UseCors();
 
 var oidcOptions = app.Services.GetRequiredService<IOptions<OidcOptions>>().Value;
 app.Logger.LogInformation(
-    "fake-oidc starting: issuer={Issuer}, clients={ClientCount}, users={UserCount}, defaultUser={DefaultUser}",
-    oidcOptions.Issuer, oidcOptions.Clients.Count, oidcOptions.Users.Count, oidcOptions.DefaultUser);
+    "fake-oidc starting: issuer={Issuer}, clients={ClientCount}, users={UserCount}",
+    oidcOptions.Issuer, oidcOptions.Clients.Count, oidcOptions.Users.Count);
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapDiscoveryEndpoints();
@@ -44,7 +44,6 @@ static OidcOptions BuildOidcOptions(IConfiguration configuration)
         Issuer = configuration["OIDC_ISSUER"] ?? "http://localhost:5000",
         PrivateKeyPem = configuration["OIDC_PRIVATE_KEY"],
         GenerateKey = !bool.TryParse(configuration["OIDC_GENERATE_KEY"], out var generateKey) || generateKey,
-        DefaultUser = configuration["OIDC_DEFAULT_USER"],
         TokenLifetimeSeconds = int.TryParse(configuration["OIDC_TOKEN_LIFETIME_SECONDS"], out var lifetime)
             ? lifetime
             : 3600

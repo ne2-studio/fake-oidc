@@ -20,7 +20,6 @@ public class FakeOidcFactory : WebApplicationFactory<Program>
     {
         ["OIDC_ISSUER"] = Issuer,
         ["OIDC_GENERATE_KEY"] = "true",
-        ["OIDC_DEFAULT_USER"] = AdminUserKey,
         ["OIDC_TOKEN_LIFETIME_SECONDS"] = "3600",
         ["OIDC_CLIENTS"] = $$"""[{"clientId":"{{ClientId}}","redirectUris":["{{RedirectUri}}"]}]""",
         ["OIDC_USERS"] = $$"""

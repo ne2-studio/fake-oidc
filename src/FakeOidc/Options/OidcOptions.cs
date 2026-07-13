@@ -14,8 +14,6 @@ public class OidcOptions
 
     public List<OidcUser> Users { get; set; } = [];
 
-    public string? DefaultUser { get; set; }
-
     public int TokenLifetimeSeconds { get; set; } = 3600;
 
     public int AuthorizationCodeLifetimeSeconds { get; set; } = 60;

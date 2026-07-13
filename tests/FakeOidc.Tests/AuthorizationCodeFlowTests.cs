@@ -25,7 +25,7 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     {
         var (verifier, challenge) = Pkce.CreateS256Pair();
 
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
@@ -33,9 +33,8 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
             ["state"] = "xyz",
             ["nonce"] = "n123",
             ["code_challenge"] = challenge,
-            ["code_challenge_method"] = "S256",
-            ["login_hint"] = FakeOidcFactory.AdminUserKey
-        });
+            ["code_challenge_method"] = "S256"
+        }, FakeOidcFactory.AdminUserKey);
 
         Assert.StartsWith(FakeOidcFactory.RedirectUri, location.ToString(), StringComparison.Ordinal);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
@@ -82,13 +81,12 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     [Fact]
     public async Task RolesClaim_IsEmittedAsJsonArray_NotAsBareString()
     {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri,
-            ["login_hint"] = FakeOidcFactory.RegularUserKey
-        });
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.RegularUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var tokenResponse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -116,15 +114,14 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     {
         const string verifier = "plain-verifier-value";
 
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
             ["redirect_uri"] = FakeOidcFactory.RedirectUri,
             ["code_challenge"] = verifier,
-            ["code_challenge_method"] = "plain",
-            ["login_hint"] = FakeOidcFactory.AdminUserKey
-        });
+            ["code_challenge_method"] = "plain"
+        }, FakeOidcFactory.AdminUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var tokenResponse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -142,13 +139,12 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     [Fact]
     public async Task FullFlow_WithoutPkce_TokenSucceedsWithoutVerifier()
     {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri,
-            ["login_hint"] = FakeOidcFactory.AdminUserKey
-        });
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.AdminUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var tokenResponse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -167,15 +163,14 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     {
         var (verifier, challenge) = Pkce.CreateS256Pair();
 
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
             ["redirect_uri"] = FakeOidcFactory.RedirectUri,
             ["code_challenge"] = challenge,
-            ["code_challenge_method"] = "S256",
-            ["login_hint"] = FakeOidcFactory.AdminUserKey
-        });
+            ["code_challenge_method"] = "S256"
+        }, FakeOidcFactory.AdminUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var wrongAttempt = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -202,13 +197,12 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     [Fact]
     public async Task ReplayingAConsumedCode_ReturnsBadRequest()
     {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri,
-            ["login_hint"] = FakeOidcFactory.AdminUserKey
-        });
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.AdminUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var form = new Dictionary<string, string>
@@ -242,15 +236,30 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     }
 
     [Fact]
-    public async Task Authorize_WithLoginHint_SelectsMatchingUser()
+    public async Task Authorize_RendersLoginPage_ListingAllConfiguredUsers()
     {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var html = await AuthorizeHelper.GetLoginPageAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri,
-            ["login_hint"] = FakeOidcFactory.RegularUserKey
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
         });
+
+        Assert.Contains($"value=\"{FakeOidcFactory.AdminUserKey}\"", html);
+        Assert.Contains($"value=\"{FakeOidcFactory.RegularUserKey}\"", html);
+        Assert.Contains("Admin User", html);
+        Assert.Contains("Normal User", html);
+    }
+
+    [Fact]
+    public async Task AuthorizeSelect_ChoosesRequestedUser()
+    {
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
+        {
+            ["response_type"] = "code",
+            ["client_id"] = FakeOidcFactory.ClientId,
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.RegularUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var tokenResponse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -268,42 +277,15 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     }
 
     [Fact]
-    public async Task Authorize_WithoutLoginHint_FallsBackToDefaultUser()
+    public async Task AuthorizeSelect_WithUnknownUser_RedirectsWithAccessDenied()
     {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
-        {
-            ["response_type"] = "code",
-            ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri
-        });
-        var code = AuthorizeHelper.GetQueryParam(location, "code");
-
-        var tokenResponse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "authorization_code",
-            ["code"] = code!,
-            ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri
-        }));
-
-        using var body = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync());
-        var accessToken = body.RootElement.GetProperty("access_token").GetString()!;
-        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
-        // FakeOidcFactory.DefaultSettings configures "admin" as OIDC_DEFAULT_USER.
-        Assert.Equal(FakeOidcFactory.AdminSub, jwt.Claims.First(c => c.Type == JwtRegisteredClaimNames.Sub).Value);
-    }
-
-    [Fact]
-    public async Task Authorize_WithUnknownLoginHint_RedirectsWithAccessDenied()
-    {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
             ["redirect_uri"] = FakeOidcFactory.RedirectUri,
-            ["state"] = "abc",
-            ["login_hint"] = "does-not-exist"
-        });
+            ["state"] = "abc"
+        }, "does-not-exist");
 
         Assert.Equal("access_denied", AuthorizeHelper.GetQueryParam(location, "error"));
         Assert.Equal("abc", AuthorizeHelper.GetQueryParam(location, "state"));
@@ -313,13 +295,12 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     [Fact]
     public async Task Token_WithMismatchedClientId_ReturnsBadRequest()
     {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri,
-            ["login_hint"] = FakeOidcFactory.AdminUserKey
-        });
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.AdminUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var response = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -336,13 +317,12 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
     [Fact]
     public async Task Token_WithMismatchedRedirectUri_ReturnsBadRequest()
     {
-        var location = await AuthorizeHelper.AuthorizeAsync(_client, new Dictionary<string, string?>
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = FakeOidcFactory.ClientId,
-            ["redirect_uri"] = FakeOidcFactory.RedirectUri,
-            ["login_hint"] = FakeOidcFactory.AdminUserKey
-        });
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.AdminUserKey);
         var code = AuthorizeHelper.GetQueryParam(location, "code");
 
         var response = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>

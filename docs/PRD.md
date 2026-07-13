@@ -29,7 +29,6 @@ The following features are explicitly out of scope:
 
 * User registration
 * User management UI
-* Login screen
 * Password authentication
 * MFA
 * Consent screens
@@ -103,8 +102,9 @@ Behavior:
 
 * Validate client_id
 * Validate redirect_uri
-* Generate authorization code
-* Associate code with a configured user
+* Render a bare identity-selection screen listing every configured user (no password, no consent)
+* On selection (`GET /authorize/select?...&user=<key>`), generate an authorization code
+* Associate code with the selected user
 * Redirect back to client
 
 Example:
@@ -152,25 +152,9 @@ Returns:
 
 # Test User Selection
 
-The provider must support selecting the authenticated user without displaying a login screen.
+The provider selects the authenticated user through a minimal click-through identity screen — no password, no anything.
 
-### Option A
-
-Use:
-
-```txt
-login_hint
-```
-
-Example:
-
-```http
-/authorize?...&login_hint=admin
-```
-
-### Option B
-
-Fallback to configured default user.
+`GET /authorize` renders an HTML page listing every user from `OIDC_USERS`. Clicking one submits `GET /authorize/select` with the original authorize params plus `user=<key>`, which completes the redirect for that identity.
 
 ---
 
@@ -283,14 +267,6 @@ OIDC_USERS=[
 
 ---
 
-## Default User
-
-```env
-OIDC_DEFAULT_USER=admin
-```
-
----
-
 ## Token Lifetime
 
 ```env
@@ -373,7 +349,11 @@ must start a working provider.
 ```txt
 Frontend
     ↓
-GET /authorize?login_hint=admin
+GET /authorize?...
+    ↓
+200 HTML: pick a user
+    ↓
+GET /authorize/select?...&user=admin
     ↓
 302 redirect with code
     ↓
@@ -393,7 +373,7 @@ Backend validates JWT through JWKS
 * Authorization Code Flow works.
 * PKCE validation works.
 * JWT validation works from standard ASP.NET authentication middleware.
-* Multiple users can be selected via `login_hint`.
+* Multiple users can be selected via the identity-selection screen.
 * Multiple clients can be configured.
 * Entire application is configured through environment variables.
 * Runs locally and in CI through Docker without additional setup.

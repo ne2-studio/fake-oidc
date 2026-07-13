@@ -13,7 +13,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 cd src/FakeOidc
 export OIDC_CLIENTS='[{"clientId":"frontend","redirectUris":["http://localhost:3000/callback"]}]'
 export OIDC_USERS='[{"key":"admin","sub":"admin-user","email":"admin@test.local","name":"Admin User","roles":["admin"]}]'
-export OIDC_DEFAULT_USER="admin"
 export ASPNETCORE_URLS="http://localhost:5000"
 dotnet run
 
@@ -35,12 +34,13 @@ There is one solution file, `FakeOidc.slnx`, with two projects: `src/FakeOidc` (
 
 ## Architecture
 
-**Everything is configured through environment variables** (`OIDC_ISSUER`, `OIDC_CLIENTS`, `OIDC_USERS`, `OIDC_DEFAULT_USER`, `OIDC_PRIVATE_KEY`, `OIDC_GENERATE_KEY`, `OIDC_TOKEN_LIFETIME_SECONDS`) — no config files, no database. `Program.cs` builds `OidcOptions` from `IConfiguration` in a standalone `BuildOidcOptions` function, registered lazily as a singleton so `WebApplicationFactory` config overrides in tests still take effect. `OIDC_CLIENTS`/`OIDC_USERS` are JSON arrays deserialized into `OidcClient`/`OidcUser` lists.
+**Everything is configured through environment variables** (`OIDC_ISSUER`, `OIDC_CLIENTS`, `OIDC_USERS`, `OIDC_PRIVATE_KEY`, `OIDC_GENERATE_KEY`, `OIDC_TOKEN_LIFETIME_SECONDS`) — no config files, no database. `Program.cs` builds `OidcOptions` from `IConfiguration` in a standalone `BuildOidcOptions` function, registered lazily as a singleton so `WebApplicationFactory` config overrides in tests still take effect. `OIDC_CLIENTS`/`OIDC_USERS` are JSON arrays deserialized into `OidcClient`/`OidcUser` lists.
 
 **Request flow** (minimal-API style, one static `Map*Endpoints` extension class per concern in `src/FakeOidc/Endpoints/`):
-1. `GET /authorize` (`AuthorizeEndpoints`) validates `client_id`/`redirect_uri` against configured clients, resolves the user via `login_hint` (falling back to `OIDC_DEFAULT_USER`), mints a one-time authorization code, and stores it in `AuthorizationCodeStore` (in-memory `ConcurrentDictionary`) before redirecting with `?code=...&state=...`.
-2. `POST /token` (`TokenEndpoints`) validates the code (client/redirect match, PKCE verifier against the stored `code_challenge`), and **only after every check passes** consumes the code via `AuthorizationCodeStore.Consume` — a failed PKCE check does not burn the code, so a retry with the correct verifier still works. It then calls `TokenService.IssueTokens` to mint the access/ID token pair.
-3. `GET /.well-known/openid-configuration` and `GET /.well-known/jwks.json` (`DiscoveryEndpoints`) expose standard OIDC discovery metadata and the RSA public key as a JWK, keyed by `SigningKeyProvider.KeyId` (derived from a SHA-256 hash of the public key).
+1. `GET /authorize` (`AuthorizeEndpoints`) validates `client_id`/`redirect_uri` against configured clients, then renders a bare-bones HTML login screen listing every configured `OIDC_USERS` entry as a button (no password, no consent). The button submits `GET /authorize/select` with the original params plus `user=<key>`.
+2. `GET /authorize/select` (`AuthorizeEndpoints`) re-validates `client_id`/`redirect_uri`, resolves the user by the `user` key (redirecting with `error=access_denied` if unknown), mints a one-time authorization code, and stores it in `AuthorizationCodeStore` (in-memory `ConcurrentDictionary`) before redirecting with `?code=...&state=...`.
+3. `POST /token` (`TokenEndpoints`) validates the code (client/redirect match, PKCE verifier against the stored `code_challenge`), and **only after every check passes** consumes the code via `AuthorizationCodeStore.Consume` — a failed PKCE check does not burn the code, so a retry with the correct verifier still works. It then calls `TokenService.IssueTokens` to mint the access/ID token pair.
+4. `GET /.well-known/openid-configuration` and `GET /.well-known/jwks.json` (`DiscoveryEndpoints`) expose standard OIDC discovery metadata and the RSA public key as a JWK, keyed by `SigningKeyProvider.KeyId` (derived from a SHA-256 hash of the public key).
 
 `SigningKeyProvider` holds the RSA key pair used for signing: it imports `OIDC_PRIVATE_KEY` if given (auto-unescaping literal `\n` sequences, which env-var/CI secret pipelines often introduce), otherwise generates an ephemeral key if `OIDC_GENERATE_KEY` is true (the default), and throws on startup otherwise.
 
