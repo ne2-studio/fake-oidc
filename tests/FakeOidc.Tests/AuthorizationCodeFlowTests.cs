@@ -142,7 +142,8 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
         using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(payloadSegment));
 
         var roles = payload.RootElement.GetProperty("roles");
-        Assert.Equal("admin", roles.GetString());
+        Assert.Equal(JsonValueKind.Array, roles.ValueKind);
+        Assert.Equal(["admin"], roles.EnumerateArray().Select(r => r.GetString()));
     }
 
     [Fact]

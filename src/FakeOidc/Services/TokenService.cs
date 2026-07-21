@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json;
 using FakeOidc.Models;
 using FakeOidc.Options;
 using Microsoft.Extensions.Options;
@@ -59,11 +60,12 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
         [new Claim(JwtRegisteredClaimNames.Sub, user.Sub)];
 
     // The access token additionally carries "roles" so resource servers can
-    // authorize requests without a round trip to /oidc/v1/userinfo.
+    // authorize requests without a round trip to /oidc/v1/userinfo. Always
+    // serialized as a JSON array, even for a single role.
     private static List<Claim> BuildAccessTokenClaims(OidcUser user)
     {
         var claims = BuildUserClaims(user);
-        claims.AddRange(user.Roles.Select(role => new Claim("roles", role)));
+        claims.Add(new Claim("roles", JsonSerializer.Serialize(user.Roles), System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.JsonArray));
         return claims;
     }
 }
