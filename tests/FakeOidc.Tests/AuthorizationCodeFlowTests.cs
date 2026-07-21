@@ -107,10 +107,42 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
             Assert.Equal(FakeOidcFactory.RegularSub, payload.RootElement.GetProperty("sub").GetString());
             Assert.False(payload.RootElement.TryGetProperty("email", out _));
             Assert.False(payload.RootElement.TryGetProperty("name", out _));
-            Assert.False(payload.RootElement.TryGetProperty("roles", out _));
             Assert.False(payload.RootElement.TryGetProperty("given_name", out _));
             Assert.False(payload.RootElement.TryGetProperty("family_name", out _));
         }
+
+        var idPayloadSegment = idToken.Split('.')[1];
+        using var idPayload = JsonDocument.Parse(Base64UrlEncoder.Decode(idPayloadSegment));
+        Assert.False(idPayload.RootElement.TryGetProperty("roles", out _));
+    }
+
+    [Fact]
+    public async Task AccessToken_CarriesRolesClaim()
+    {
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
+        {
+            ["response_type"] = "code",
+            ["client_id"] = FakeOidcFactory.ClientId,
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.AdminUserKey);
+        var code = AuthorizeHelper.GetQueryParam(location, "code");
+
+        var tokenResponse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code!,
+            ["client_id"] = FakeOidcFactory.ClientId,
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }));
+
+        using var body = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync());
+        var accessToken = body.RootElement.GetProperty("access_token").GetString()!;
+
+        var payloadSegment = accessToken.Split('.')[1];
+        using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(payloadSegment));
+
+        var roles = payload.RootElement.GetProperty("roles");
+        Assert.Equal("admin", roles.GetString());
     }
 
     [Fact]

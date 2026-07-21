@@ -191,7 +191,7 @@ The provider selects the authenticated user through a minimal click-through iden
 
 # JWT Requirements
 
-Generated tokens must contain only:
+Generated ID tokens must contain only:
 
 ```json
 {
@@ -205,7 +205,22 @@ Generated tokens must contain only:
 }
 ```
 
-No profile claims (`email`, `name`, `roles`, ...) are embedded in the token. Clients that need them call `GET /oidc/v1/userinfo` with the access token.
+Access tokens contain the same claims plus `roles`, taken verbatim from the user's `OIDC_USERS` entry:
+
+```json
+{
+  "sub": "user-id",
+  "roles": ["admin"],
+
+  "iss": "http://fake-oidc",
+  "aud": "my-client",
+
+  "iat": 123,
+  "exp": 456
+}
+```
+
+No other profile claims (`email`, `name`, ...) are embedded in either token. Clients that need them call `GET /oidc/v1/userinfo` with the access token.
 
 ---
 

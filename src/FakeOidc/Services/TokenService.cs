@@ -30,7 +30,7 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
             NotBefore = now.UtcDateTime,
             Expires = expires.UtcDateTime,
             SigningCredentials = credentials,
-            Subject = new ClaimsIdentity(BuildUserClaims(user))
+            Subject = new ClaimsIdentity(BuildAccessTokenClaims(user))
         });
 
         var idClaims = BuildUserClaims(user);
@@ -57,4 +57,13 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
     // on demand from /oidc/v1/userinfo instead of being embedded in the JWT.
     private static List<Claim> BuildUserClaims(OidcUser user) =>
         [new Claim(JwtRegisteredClaimNames.Sub, user.Sub)];
+
+    // The access token additionally carries "roles" so resource servers can
+    // authorize requests without a round trip to /oidc/v1/userinfo.
+    private static List<Claim> BuildAccessTokenClaims(OidcUser user)
+    {
+        var claims = BuildUserClaims(user);
+        claims.AddRange(user.Roles.Select(role => new Claim("roles", role)));
+        return claims;
+    }
 }
