@@ -111,9 +111,12 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
             Assert.False(payload.RootElement.TryGetProperty("family_name", out _));
         }
 
+        // Unlike name/email/given_name/family_name, "roles" is deliberately embedded in
+        // both tokens rather than looked up from /oidc/v1/userinfo — see
+        // AccessToken_CarriesRolesClaim / IdToken_CarriesRolesClaim below.
         var idPayloadSegment = idToken.Split('.')[1];
         using var idPayload = JsonDocument.Parse(Base64UrlEncoder.Decode(idPayloadSegment));
-        Assert.False(idPayload.RootElement.TryGetProperty("roles", out _));
+        Assert.True(idPayload.RootElement.TryGetProperty("roles", out _));
     }
 
     [Fact]
@@ -139,6 +142,39 @@ public class AuthorizationCodeFlowTests : IClassFixture<FakeOidcFactory>, IDispo
         var accessToken = body.RootElement.GetProperty("access_token").GetString()!;
 
         var payloadSegment = accessToken.Split('.')[1];
+        using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(payloadSegment));
+
+        var roles = payload.RootElement.GetProperty("roles");
+        Assert.Equal(JsonValueKind.Array, roles.ValueKind);
+        Assert.Equal(["admin"], roles.EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public async Task IdToken_CarriesRolesClaim()
+    {
+        // OIDC clients (e.g. oidc-client-ts, whose User.profile is decoded from the
+        // id_token) commonly read authorization roles here rather than off the access
+        // token, which isn't guaranteed to be a parseable JWT in a real provider.
+        var location = await AuthorizeHelper.SelectUserAsync(_client, new Dictionary<string, string?>
+        {
+            ["response_type"] = "code",
+            ["client_id"] = FakeOidcFactory.ClientId,
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }, FakeOidcFactory.AdminUserKey);
+        var code = AuthorizeHelper.GetQueryParam(location, "code");
+
+        var tokenResponse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code!,
+            ["client_id"] = FakeOidcFactory.ClientId,
+            ["redirect_uri"] = FakeOidcFactory.RedirectUri
+        }));
+
+        using var body = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync());
+        var idToken = body.RootElement.GetProperty("id_token").GetString()!;
+
+        var payloadSegment = idToken.Split('.')[1];
         using var payload = JsonDocument.Parse(Base64UrlEncoder.Decode(payloadSegment));
 
         var roles = payload.RootElement.GetProperty("roles");

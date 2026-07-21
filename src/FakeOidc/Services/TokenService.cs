@@ -31,7 +31,7 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
             NotBefore = now.UtcDateTime,
             Expires = expires.UtcDateTime,
             SigningCredentials = credentials,
-            Subject = new ClaimsIdentity(BuildAccessTokenClaims(user))
+            Subject = new ClaimsIdentity(BuildUserClaims(user))
         });
 
         var idClaims = BuildUserClaims(user);
@@ -54,18 +54,17 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
         return (accessToken, idToken, _options.TokenLifetimeSeconds);
     }
 
-    // Tokens only carry "sub" — profile claims (name, email, ...) are looked up
-    // on demand from /oidc/v1/userinfo instead of being embedded in the JWT.
+    // Both tokens carry "sub" and "roles" — roles on the access token so resource
+    // servers can authorize requests without a round trip to /oidc/v1/userinfo, and on
+    // the id token because OIDC clients commonly read authorization claims off the
+    // decoded id_token (e.g. oidc-client-ts's User.profile) rather than the access
+    // token, which isn't guaranteed to even be a JWT in a real provider. Always
+    // serialized as a JSON array, even for a single role. Other profile claims (name,
+    // email, ...) are still looked up on demand from /oidc/v1/userinfo instead of being
+    // embedded in either token.
     private static List<Claim> BuildUserClaims(OidcUser user) =>
-        [new Claim(JwtRegisteredClaimNames.Sub, user.Sub)];
-
-    // The access token additionally carries "roles" so resource servers can
-    // authorize requests without a round trip to /oidc/v1/userinfo. Always
-    // serialized as a JSON array, even for a single role.
-    private static List<Claim> BuildAccessTokenClaims(OidcUser user)
-    {
-        var claims = BuildUserClaims(user);
-        claims.Add(new Claim("roles", JsonSerializer.Serialize(user.Roles), System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.JsonArray));
-        return claims;
-    }
+    [
+        new Claim(JwtRegisteredClaimNames.Sub, user.Sub),
+        new Claim("roles", JsonSerializer.Serialize(user.Roles), System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.JsonArray)
+    ];
 }
