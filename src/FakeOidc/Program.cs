@@ -33,6 +33,7 @@ app.MapDiscoveryEndpoints();
 app.MapAuthorizeEndpoints();
 app.MapTokenEndpoints();
 app.MapUserInfoEndpoints();
+app.MapLogoutEndpoints();
 
 app.Run();
 

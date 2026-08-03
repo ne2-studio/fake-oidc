@@ -52,6 +52,7 @@ Backend validates JWT via /.well-known/jwks.json
 | `GET /authorize/select` | Completes the flow for the chosen identity — issues an authorization code |
 | `POST /token` | Token endpoint — exchanges a code for tokens |
 | `GET /oidc/v1/userinfo` | UserInfo endpoint — returns profile claims for the access token's user |
+| `GET /oidc/v1/end_session` | RP-initiated logout — validates and redirects to `post_logout_redirect_uri` (no session to invalidate) |
 | `GET /health` | Liveness check |
 
 ### `GET /authorize`
@@ -100,6 +101,16 @@ Requires `Authorization: Bearer <access_token>`. Validates the token's signature
 
 `given_name`/`family_name` are derived by splitting `name` on the first space. Returns `401` if the token is missing, invalid/expired, or its `sub` doesn't match a configured user.
 
+### `GET /oidc/v1/end_session`
+
+fake-oidc has no server-side session, so this is a stub: it exists only so real OIDC client libraries (which call an end-session endpoint on logout) have somewhere to send that request instead of 404ing.
+
+Query params: `id_token_hint`, `post_logout_redirect_uri`, `state`, `client_id`.
+
+- If `post_logout_redirect_uri` is omitted, returns `200 { "status": "logged_out" }`.
+- Otherwise resolves the client from `client_id`, or from `id_token_hint`'s `aud` claim (signature must validate against the provider's key; expiry is not checked, since logout often happens after the ID token expires), and requires `post_logout_redirect_uri` to be in that client's registered `postLogoutRedirectUris` — same anti-open-redirect check `/authorize` does for `redirect_uri`. Unknown client or unregistered URI returns `400`.
+- On success, redirects to `post_logout_redirect_uri` (with `state` appended, if supplied).
+
 ## Full example with curl
 
 Using the default `docker-compose.yml` config (client `frontend`, user `admin`):
@@ -141,7 +152,7 @@ Everything is configured through environment variables. No config files, no data
 | `OIDC_ISSUER` | no (default `http://localhost:5000`) | Issuer URL, used as `iss` claim and to build discovery URLs |
 | `OIDC_GENERATE_KEY` | no (default `true`) | Auto-generate an ephemeral RSA key pair on startup |
 | `OIDC_PRIVATE_KEY` | no | PEM-encoded RSA private key to sign tokens with, instead of generating one. Takes precedence over `OIDC_GENERATE_KEY` |
-| `OIDC_CLIENTS` | yes | JSON array of clients: `[{"clientId":"...","redirectUris":["..."]}]` |
+| `OIDC_CLIENTS` | yes | JSON array of clients: `[{"clientId":"...","redirectUris":["..."],"postLogoutRedirectUris":["..."]}]` (`postLogoutRedirectUris` is optional, only needed for `/oidc/v1/end_session`) |
 | `OIDC_USERS` | yes | JSON array of users: `[{"key":"...","sub":"...","email":"...","name":"...","roles":["..."]}]` — every entry is listed as a choice on the login screen |
 | `OIDC_TOKEN_LIFETIME_SECONDS` | no (default `3600`) | Access/ID token lifetime |
 

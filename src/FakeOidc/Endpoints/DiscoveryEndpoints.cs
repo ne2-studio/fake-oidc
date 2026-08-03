@@ -19,6 +19,7 @@ public static class DiscoveryEndpoints
                 authorization_endpoint = $"{issuer}/authorize",
                 token_endpoint = $"{issuer}/token",
                 userinfo_endpoint = $"{issuer}/oidc/v1/userinfo",
+                end_session_endpoint = $"{issuer}/oidc/v1/end_session",
                 jwks_uri = $"{issuer}/.well-known/jwks.json",
                 response_types_supported = new[] { "code" },
                 subject_types_supported = new[] { "public" },

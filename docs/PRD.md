@@ -35,8 +35,7 @@ The following features are explicitly out of scope:
 * Social login
 * Refresh tokens
 * Token revocation
-* Logout
-* Session management
+* Session management (there is no server-side session to invalidate — see the Logout Endpoint below, which is a stub that only validates and redirects)
 * Database persistence
 
 All state may remain in memory.
@@ -181,6 +180,34 @@ Validates the access token (signature, issuer, expiry) and returns profile claim
 
 ---
 
+## Logout Endpoint (RP-Initiated)
+
+Expose:
+
+```http
+GET /oidc/v1/end_session
+```
+
+There is no server-side session to invalidate, so this is a stub: it exists purely so real OIDC client libraries have somewhere to send their end-session request without 404ing, matching providers like ZITADEL/Okta.
+
+Supports:
+
+```txt
+id_token_hint
+post_logout_redirect_uri
+state
+client_id
+```
+
+Behavior:
+
+* If `post_logout_redirect_uri` is omitted, return `200 { "status": "logged_out" }`.
+* Otherwise, resolve the client from `client_id`, or from `id_token_hint`'s `aud` claim (its signature must validate against the provider's key, but expiry is not checked — logout commonly happens after the ID token has expired).
+* If the resolved client is unknown, or `post_logout_redirect_uri` is not in that client's registered `postLogoutRedirectUris`, return `400`.
+* Otherwise redirect to `post_logout_redirect_uri` (with `state` appended, if supplied).
+
+---
+
 # Test User Selection
 
 The provider selects the authenticated user through a minimal click-through identity screen — no password, no anything.
@@ -278,10 +305,15 @@ OIDC_CLIENTS=[
     "clientId":"frontend",
     "redirectUris":[
       "http://localhost:3000/callback"
+    ],
+    "postLogoutRedirectUris":[
+      "http://localhost:3000/logged-out"
     ]
   }
 ]
 ```
+
+`postLogoutRedirectUris` is optional and only needed if the client calls `/oidc/v1/end_session` with a `post_logout_redirect_uri`.
 
 ---
 
