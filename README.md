@@ -82,7 +82,7 @@ Returns:
 }
 ```
 
-Both tokens are RS256-signed and carry only `sub`, `iss`, `aud`, `iat`, `exp` (the `id_token` also carries `nonce` if one was supplied) — no profile info. Fetch that from `/oidc/v1/userinfo`.
+Both tokens are RS256-signed and carry `sub`, `iss`, `aud`, `iat`, `exp` (the `id_token` also carries `nonce` if one was supplied), the user's `roles` as an array, and the user's extra `claims` (see [Extra claims](#extra-claims)) — no profile info. Fetch that from `/oidc/v1/userinfo`.
 
 ### `GET /oidc/v1/userinfo`
 
@@ -153,7 +153,7 @@ Everything is configured through environment variables. No config files, no data
 | `OIDC_GENERATE_KEY` | no (default `true`) | Auto-generate an ephemeral RSA key pair on startup |
 | `OIDC_PRIVATE_KEY` | no | PEM-encoded RSA private key to sign tokens with, instead of generating one. Takes precedence over `OIDC_GENERATE_KEY` |
 | `OIDC_CLIENTS` | yes | JSON array of clients: `[{"clientId":"...","redirectUris":["..."],"postLogoutRedirectUris":["..."]}]` (`postLogoutRedirectUris` is optional, only needed for `/oidc/v1/end_session`) |
-| `OIDC_USERS` | yes | JSON array of users: `[{"key":"...","sub":"...","email":"...","name":"...","roles":["..."]}]` — every entry is listed as a choice on the login screen |
+| `OIDC_USERS` | yes | JSON array of users: `[{"key":"...","sub":"...","email":"...","name":"...","roles":["..."],"claims":{...}}]` — every entry is listed as a choice on the login screen; `claims` is optional (see [Extra claims](#extra-claims)) |
 | `OIDC_TOKEN_LIFETIME_SECONDS` | no (default `3600`) | Access/ID token lifetime |
 
 Example (matches [`docker-compose.yml`](docker-compose.yml)):
@@ -166,6 +166,17 @@ export OIDC_USERS='[
   {"key":"user","sub":"normal-user","email":"user@test.local","name":"Normal User","roles":["user"]}
 ]'
 ```
+
+### Extra claims
+
+A user's optional `claims` object goes into both tokens as written, keeping each value's JSON type (string, number, boolean, array or object). Use it to reproduce your real provider's claim names and shapes, so the app under test runs its production authorization code unchanged:
+
+```bash
+export OIDC_USERS='[{"key":"member","sub":"member-user","email":"member@test.local","name":"Member User",
+  "claims":{"org_id":"org-1","https://example.com/roles":{"student":{"org-1":"example.com"}}}}]'
+```
+
+`claims` cannot set a claim fake-oidc sets itself (`sub`, `iss`, `aud`, `exp`, `iat`, `nbf`, `nonce`, `roles`): the provider refuses to start, naming the user and the claim. `/oidc/v1/userinfo` does not return them.
 
 If `OIDC_PRIVATE_KEY` is passed through a `.env` file or CI secret where newlines get escaped, `\n` sequences are unescaped automatically before the PEM is parsed.
 

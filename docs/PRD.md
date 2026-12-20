@@ -247,6 +247,8 @@ Access tokens contain the same claims plus `roles`, taken verbatim from the user
 }
 ```
 
+Both tokens also carry `roles` and the user's optional `claims` (see Users below).
+
 No other profile claims (`email`, `name`, ...) are embedded in either token. Clients that need them call `GET /oidc/v1/userinfo` with the access token.
 
 ---
@@ -341,6 +343,8 @@ OIDC_USERS=[
   }
 ]
 ```
+
+A user may add a `claims` object: each entry goes into both tokens with its JSON value as written (string, number, boolean, array or object), so an app can be tested with its real provider's claim names and shapes. It cannot set `sub`, `iss`, `aud`, `exp`, `iat`, `nbf`, `nonce` or `roles`: the provider refuses to start.
 
 ---
 

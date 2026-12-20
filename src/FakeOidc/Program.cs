@@ -63,6 +63,17 @@ static OidcOptions BuildOidcOptions(IConfiguration configuration)
         options.Users = JsonSerializer.Deserialize<List<OidcUser>>(usersJson, jsonOptions) ?? [];
     }
 
+    foreach (var user in options.Users)
+    {
+        user.Claims ??= [];
+        if (user.Claims.Keys.FirstOrDefault(TokenService.ReservedClaims.Contains) is { } reserved)
+        {
+            throw new InvalidOperationException(
+                $"OIDC_USERS: user '{user.Key}' sets the claim '{reserved}' in \"claims\", but fake-oidc sets it itself" +
+                (reserved == "roles" ? " (use the user's \"roles\" instead)." : "."));
+        }
+    }
+
     return options;
 }
 
