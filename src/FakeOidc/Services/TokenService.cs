@@ -31,7 +31,8 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
             NotBefore = now.UtcDateTime,
             Expires = expires.UtcDateTime,
             SigningCredentials = credentials,
-            Subject = new ClaimsIdentity(BuildUserClaims(user))
+            Subject = new ClaimsIdentity(BuildUserClaims(user)),
+            Claims = ExtraClaims(user)
         });
 
         var idClaims = BuildUserClaims(user);
@@ -48,7 +49,8 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
             NotBefore = now.UtcDateTime,
             Expires = expires.UtcDateTime,
             SigningCredentials = credentials,
-            Subject = new ClaimsIdentity(idClaims)
+            Subject = new ClaimsIdentity(idClaims),
+            Claims = ExtraClaims(user)
         });
 
         return (accessToken, idToken, _options.TokenLifetimeSeconds);
@@ -67,4 +69,18 @@ public class TokenService(SigningKeyProvider signingKeyProvider, IOptions<OidcOp
         new Claim(JwtRegisteredClaimNames.Sub, user.Sub),
         new Claim("roles", JsonSerializer.Serialize(user.Roles), System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.JsonArray)
     ];
+
+    // The user's own "claims" from OIDC_USERS, in both tokens for the same reason as
+    // "roles", keeping each value's JSON shape (string, number, array, object).
+    // Startup rejects any that would replace a claim set above (see ReservedClaims).
+    private static Dictionary<string, object> ExtraClaims(OidcUser user) =>
+        user.Claims.ToDictionary(c => c.Key, c => (object)c.Value);
+
+    // Claims fake-oidc sets itself: a user's "claims" cannot override them.
+    public static readonly IReadOnlySet<string> ReservedClaims = new HashSet<string>
+    {
+        JwtRegisteredClaimNames.Sub, JwtRegisteredClaimNames.Iss, JwtRegisteredClaimNames.Aud,
+        JwtRegisteredClaimNames.Exp, JwtRegisteredClaimNames.Iat, JwtRegisteredClaimNames.Nbf,
+        JwtRegisteredClaimNames.Nonce, "roles"
+    };
 }

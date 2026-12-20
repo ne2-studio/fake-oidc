@@ -45,7 +45,7 @@ There is one solution file, `FakeOidc.slnx`, with two projects: `src/FakeOidc` (
 
 `SigningKeyProvider` holds the RSA key pair used for signing: it imports `OIDC_PRIVATE_KEY` if given (auto-unescaping literal `\n` sequences, which env-var/CI secret pipelines often introduce), otherwise generates an ephemeral key if `OIDC_GENERATE_KEY` is true (the default), and throws on startup otherwise.
 
-Tokens are RS256-signed JWTs carrying only `sub`, plus standard `iss`/`aud`/`iat`/`exp` (and `nonce` on the ID token, if one was supplied at `/authorize`); the access token additionally carries `roles` from the user's `OIDC_USERS` entry. Other profile claims (`name`, `email`, ...) are never embedded in either JWT and are only exposed via `/oidc/v1/userinfo`.
+Tokens are RS256-signed JWTs carrying only `sub`, plus standard `iss`/`aud`/`iat`/`exp` (and `nonce` on the ID token, if one was supplied at `/authorize`); both tokens additionally carry `roles` (always a JSON array) and the user's optional `claims` object from its `OIDC_USERS` entry, each value with its JSON shape; `BuildOidcOptions` refuses to start if `claims` names a claim `TokenService.ReservedClaims` sets itself. Other profile claims (`name`, `email`, ...) are never embedded in either JWT and are only exposed via `/oidc/v1/userinfo`.
 
 ## Testing approach
 
